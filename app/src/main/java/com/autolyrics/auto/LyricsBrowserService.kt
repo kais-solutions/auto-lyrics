@@ -453,7 +453,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         } else {
             line?.text
         }
-        return syncedNowPlayingText(label, state.lines, lineIdx, current)
+        return NowPlayingText(label, syncedSubtitle(state.lines, lineIdx, current))
     }
 
     private fun getUnsyncedSubtitle(state: LyricsState): String {
