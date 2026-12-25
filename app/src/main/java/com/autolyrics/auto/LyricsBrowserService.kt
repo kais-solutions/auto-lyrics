@@ -17,6 +17,7 @@ import com.autolyrics.media.MediaTracker
 import com.autolyrics.model.LyricLine
 import com.autolyrics.model.LyricsState
 import com.autolyrics.model.LyricsStatus
+import com.autolyrics.model.TrackInfo
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 
@@ -34,7 +35,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
     private var displayedCurrentIdx = -1
     private var displayedStatus: LyricsStatus? = null
     private var displayedTrackTitle: String? = null
-    private var lastSubtitleText: String? = null
+    private var lastNowPlayingText: NowPlayingText? = null
     private var lastAlbumArt: Bitmap? = null
 
     private var aaKaraokeEnabled = true
@@ -99,7 +100,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         scope.launch {
             while (isActive) {
                 delay(200)
-                updateSubtitleKaraoke()
+                updateNowPlayingText()
             }
         }
 
@@ -432,24 +433,32 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         lastKaraokeText = null
     }
 
-    private fun getSubtitleText(state: LyricsState): String {
-        val posMs = getAaPositionMs()
+    private fun songLabel(track: TrackInfo?): String = when {
+        track == null -> ""
+        track.artist.isNotBlank() -> "${track.title} — ${track.artist}"
+        else -> track.title
+    }
 
-        if (state.status == LyricsStatus.FOUND) {
-            val lineIdx = findLineIndex(state.lines, posMs)
-            val line = state.lines.getOrNull(lineIdx)
-            if (line != null) {
-                val original = if (aaKaraokeEnabled && line.words.isNotEmpty()) {
-                    buildKaraokeText(line, lineIdx, posMs, SUBTITLE_KARAOKE_WINDOW_MS)
-                } else {
-                    line.text
-                }
-                val trans = state.translatedLines?.getOrNull(lineIdx)?.takeIf { it.isNotBlank() }
-                return if (trans != null) "$original\n$trans" else original
-            }
+    private fun getNowPlayingText(state: LyricsState): NowPlayingText {
+        val label = songLabel(state.track)
+        if (state.status != LyricsStatus.FOUND || state.lines.isEmpty()) {
+            return NowPlayingText(label, getUnsyncedSubtitle(state))
         }
 
+        val posMs = getAaPositionMs()
+        val lineIdx = findLineIndex(state.lines, posMs)
+        val line = state.lines.getOrNull(lineIdx)
+        val current = if (line != null && aaKaraokeEnabled && line.words.isNotEmpty()) {
+            buildKaraokeText(line, lineIdx, posMs, SUBTITLE_KARAOKE_WINDOW_MS)
+        } else {
+            line?.text
+        }
+        return NowPlayingText(label, syncedSubtitle(state.lines, lineIdx, current))
+    }
+
+    private fun getUnsyncedSubtitle(state: LyricsState): String {
         if (state.status == LyricsStatus.PLAIN_ONLY && state.lines.isNotEmpty()) {
+            val posMs = getAaPositionMs()
             val durationMs = state.track?.durationMs ?: 0
             val idx = if (durationMs > 0) {
                 ((posMs.toFloat() / durationMs) * state.lines.size).toInt()
@@ -470,7 +479,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
 
     // --- MediaSession management ---
 
-    private fun buildBaseMetadata(state: LyricsState): MediaMetadataCompat.Builder {
+    private fun buildMetadata(state: LyricsState, text: NowPlayingText): MediaMetadataCompat.Builder {
         val metaBuilder = MediaMetadataCompat.Builder()
 
         state.track?.let { track ->
@@ -480,13 +489,10 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
             if (track.durationMs > 0) {
                 metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, track.durationMs)
             }
-
-            val displayTitle = if (track.artist.isNotBlank()) {
-                "${track.title} — ${track.artist}"
-            } else {
-                track.title
-            }
-            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, displayTitle)
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, text.title)
+        }
+        if (text.subtitle.isNotBlank()) {
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, text.subtitle)
         }
 
         val art = state.albumArt ?: lastAlbumArt
@@ -502,43 +508,26 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         val trackChanged = state.track?.title != displayedTrackTitle
         if (trackChanged) {
             mediaSession.isActive = true
-            lastSubtitleText = null
             lastAlbumArt = null
             resetKaraokeState()
         }
 
-        val metaBuilder = buildBaseMetadata(state)
-
-        val subtitleText = getSubtitleText(state)
-        if (subtitleText.isNotBlank()) {
-            metaBuilder.putString(
-                MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE,
-                subtitleText
-            )
-        }
-        lastSubtitleText = subtitleText
-
-        mediaSession.setMetadata(metaBuilder.build())
+        val text = getNowPlayingText(state)
+        lastNowPlayingText = text
+        mediaSession.setMetadata(buildMetadata(state, text).build())
         mediaSession.setPlaybackState(buildPlaybackState(state))
     }
 
-    private fun updateSubtitleKaraoke() {
+    private fun updateNowPlayingText() {
         val state = mediaTracker.state.value
         if (!state.isPlaying) return
         if (state.status != LyricsStatus.FOUND && state.status != LyricsStatus.PLAIN_ONLY) return
 
-        val subtitleText = getSubtitleText(state)
-        if (subtitleText == lastSubtitleText) return
-        lastSubtitleText = subtitleText
+        val text = getNowPlayingText(state)
+        if (text == lastNowPlayingText) return
+        lastNowPlayingText = text
 
-        val metaBuilder = buildBaseMetadata(state)
-        if (subtitleText.isNotBlank()) {
-            metaBuilder.putString(
-                MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE,
-                subtitleText
-            )
-        }
-        mediaSession.setMetadata(metaBuilder.build())
+        mediaSession.setMetadata(buildMetadata(state, text).build())
         mediaSession.setPlaybackState(buildPlaybackState(state))
     }
 

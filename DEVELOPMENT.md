@@ -5,7 +5,7 @@
 | Term | Meaning |
 |---|---|
 | **Full lyrics view** (AA) | The scrollable browse-tree list of lyric lines on Android Auto, powered by `onLoadChildren()`. Shows a windowed subset of lines. |
-| **Fast-updating screen** / **Now-playing card** (AA) | The Android Auto now-playing card. Displays title, artist, album art, and a subtitle (current lyric) via `MediaMetadataCompat`. Updated every 300ms. |
+| **Fast-updating screen** / **Now-playing card** (AA) | The Android Auto now-playing card. The title row shows song name and artist. For synced lyrics the subtitle holds two lines: the current one (marked `▶`) and the next one. Set via `MediaMetadataCompat`. Updated every 300ms. |
 | **Small fast-updating screen** | The now-playing card when AA is in the *minimized* container (e.g. maps in the larger panel). |
 | **Large fast-updating screen** | The now-playing card when it fills the larger AA container. |
 | **Performance Mode** (Phone) | A separate full-screen immersive activity with large karaoke text and word pop-out. |
@@ -62,6 +62,7 @@ AutoLyricsApp (Application)
 | `util/AlbumColorExtractor.kt` | Extracts `AlbumColors` from album art bitmaps using AndroidX Palette. |
 | `util/AudioSyncHelper.kt` | Audio-based auto-sync using `SpeechRecognizer`. Calculates offset from recognized speech. |
 | `auto/LyricsBrowserService.kt` | Android Auto integration. Browse tree, MediaSession metadata/playback, karaoke brackets, transport proxy. |
+| `auto/NowPlayingText.kt` | Builds the now-playing subtitle (current and next line). |
 | `auto/BootReceiver.kt` | Starts `LyricsBrowserService` on `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`. |
 
 ### Resources (`app/src/main/res/`)
@@ -94,7 +95,7 @@ AutoLyricsApp (Application)
 | `PAD_WIDTH` | 60 | Character padding for browse tree items (reduces choppiness). |
 | `NOTIFY_THROTTLE_MS` | 500ms | Minimum interval between browse tree refreshes. |
 | `BROWSE_KARAOKE_WINDOW_MS` | 600ms | Karaoke bracket time window for browse tree items. |
-| `SUBTITLE_KARAOKE_WINDOW_MS` | 300ms | Karaoke bracket time window for now-playing subtitle. |
+| `SUBTITLE_KARAOKE_WINDOW_MS` | 300ms | Karaoke bracket time window for the now-playing subtitle. |
 | `SESSION_REFRESH_MS` | 1500ms | Periodic MediaSession playback state refresh interval. |
 | `PLAIN_LOOP_DELAY_MS` | 2000ms | Plain lyrics browse tree periodic advance interval. |
 
